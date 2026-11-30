@@ -39,6 +39,7 @@ const RfidDialogBulkImport = ({
     selectedMachineUuids,
     isInventoryMode,
     onComplete: onClose,
+    active: open,
   });
 
   const handleClose = () => {

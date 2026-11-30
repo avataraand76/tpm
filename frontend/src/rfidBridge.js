@@ -1,50 +1,36 @@
-const MAX_CHARS = 20000;
-const RETRY_DELAY_MS = 80;
-const MAX_RETRY = 8;
+const DISPATCH_MS = 120;
+const HOLD_MS = 30000;
+const MAX_QUEUE_CHARS = 2000000;
 const TEXT_INPUT_TYPES = new Set(["text", "search", ""]);
 
+export const RFID_CODES_EVENT = "rfid-codes";
+
 const setters = {
-  TEXTAREA: Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set,
-  INPUT: Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set,
+  TEXTAREA: Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value"
+  ).set,
+  INPUT: Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")
+    .set,
 };
 
+let incoming = "";
+let dispatchTimer = null;
 let queue = "";
-let retries = 0;
-let timer = null;
+let queuedAt = 0;
 let port = null;
 
 function focusedField() {
   const el = document.activeElement;
   if (!el || !setters[el.tagName] || el.readOnly || el.disabled) return null;
-  if (el.tagName === "INPUT" && !TEXT_INPUT_TYPES.has((el.getAttribute("type") || "").toLowerCase())) return null;
+  if (
+    el.tagName === "INPUT" &&
+    !TEXT_INPUT_TYPES.has((el.getAttribute("type") || "").toLowerCase())
+  )
+    return null;
   return el;
 }
 
-function flush() {
-  timer = null;
-  if (!queue) return;
-  const el = focusedField();
-  if (!el) {
-    if (retries++ < MAX_RETRY) {
-      timer = setTimeout(flush, RETRY_DELAY_MS);
-    } else {
-      queue = "";
-      retries = 0;
-    }
-    return;
-  }
-  retries = 0;
-  let next = el.value + queue;
-  queue = "";
-  if (next.length > MAX_CHARS) next = next.slice(next.indexOf("\n", next.length - MAX_CHARS) + 1);
-  setters[el.tagName].call(el, next);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  followCaret(el);
-}
-
-// Gán value bằng code thì trình duyệt không tự cuộn theo con trỏ như khi gõ phím:
-// ô nhập đứng yên ở đầu, mã mới nằm khuất bên dưới. Đưa con trỏ về cuối rồi cuộn tới đó.
-// Gọi lại ở frame sau vì React có thể vẽ lại ô nhập sau sự kiện input.
 function followCaret(el) {
   const go = () => {
     if (!el.isConnected) return;
@@ -52,29 +38,68 @@ function followCaret(el) {
     try {
       el.setSelectionRange(end, end);
     } catch {
-      // một số loại input không hỗ trợ selection
+      return;
     }
     if (el.tagName === "TEXTAREA") el.scrollTop = el.scrollHeight;
     else el.scrollLeft = el.scrollWidth;
   };
-  go();
   requestAnimationFrame(go);
+}
+
+function flush() {
+  if (!queue) return;
+  if (Date.now() - queuedAt > HOLD_MS) {
+    queue = "";
+    return;
+  }
+  const el = focusedField();
+  if (!el) return;
+  const next = el.value + queue;
+  queue = "";
+  setters[el.tagName].call(el, next);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  followCaret(el);
+}
+
+function dispatch() {
+  dispatchTimer = null;
+  const data = incoming;
+  incoming = "";
+  if (!data) return;
+  const event = new CustomEvent(RFID_CODES_EVENT, {
+    cancelable: true,
+    detail: data,
+  });
+  if (!window.dispatchEvent(event)) return;
+  if (!queue || Date.now() - queuedAt > HOLD_MS) {
+    queue = "";
+    queuedAt = Date.now();
+  }
+  queue += data;
+  if (queue.length > MAX_QUEUE_CHARS)
+    queue = queue.slice(
+      queue.indexOf("\n", queue.length - MAX_QUEUE_CHARS) + 1
+    );
+  flush();
 }
 
 function receive(data) {
   if (typeof data !== "string" || data.length === 0) return;
-  queue += data;
-  if (!timer) flush();
+  incoming += data;
+  if (!dispatchTimer) dispatchTimer = setTimeout(dispatch, DISPATCH_MS);
 }
 
 function onPortMessage(event) {
   receive(event.data);
 }
 
+document.addEventListener("focusin", flush);
+
 const APP_ORIGIN = "android-app://" + window.location.hostname;
 
 window.addEventListener("message", (event) => {
-  if (!event.isTrusted || event.origin !== APP_ORIGIN || event.source !== null) return;
+  if (!event.isTrusted || event.origin !== APP_ORIGIN || event.source !== null)
+    return;
   if (!event.ports || !event.ports[0]) return;
   if (event.ports[0] !== port) {
     if (port) {

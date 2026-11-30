@@ -14954,27 +14954,25 @@ async function autoCreateMaintenanceScheduleDetail() {
 
           if (machinesForQuarter.length === 0) continue;
 
-          const machineIdsForQuarter = machinesForQuarter.map(
-            (m) => m.id_machine
-          );
-
-          // Quý này là mới nếu KHÔNG CÓ máy nào trong nhóm đã có record
-          // ở BẤT KỲ tháng nào của quý (idempotent ở mức quý — tránh phân bổ
-          // lại khi đã có một phần dữ liệu của quý đó)
-          const noneHaveQuarter = machineIdsForQuarter.every((id) => {
-            const set = existingMonthsByMachine.get(id);
+          // Idempotent ở mức (máy, quý): chỉ chia lịch cho máy CHƯA có record
+          // ở bất kỳ tháng nào của quý này. Máy đã có phiếu trong quý giữ nguyên,
+          // không bị chia lại — và không chặn các máy khác cùng nhóm.
+          const machinesMissingQuarter = machinesForQuarter.filter((m) => {
+            const set = existingMonthsByMachine.get(m.id_machine);
             if (!set) return true;
-            return months.every((m) => !set.has(m));
+            return months.every((month) => !set.has(month));
           });
-          if (!noneHaveQuarter) continue;
+          if (machinesMissingQuarter.length === 0) continue;
           rows.push(
             ...distributeToQuarterWorkingDays(
-              machinesForQuarter,
+              machinesMissingQuarter,
               selected,
               maintenanceContent
             )
           );
-          newQuarterDescs.push(`Q${q} (tháng ${selected.join(",")})`);
+          newQuarterDescs.push(
+            `Q${q} (tháng ${selected.join(",")}: ${machinesMissingQuarter.length} máy)`
+          );
         }
         if (newQuarterDescs.length > 0) {
           pass2ActiveGroups.push({

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   Alert,
   alpha,
@@ -150,6 +151,7 @@ export const RfidProgressHeader = ({
           "& .MuiLinearProgress-bar": {
             borderRadius: RFID_DIALOG_RADIUS.input,
             background: v.gradient,
+            transition: "none",
           },
         }}
       />
@@ -157,58 +159,101 @@ export const RfidProgressHeader = ({
   );
 };
 
-export const RfidTargetList = ({ targets, foundSet }) => (
+const TARGET_CHUNK_SIZE = 50;
+
+const RfidTargetRow = memo(({ target, isFound, isLast }) => (
   <Box
     sx={{
-      maxHeight: 280,
-      overflowY: "auto",
-      borderRadius: RFID_DIALOG_RADIUS.section,
-      border: `1px solid ${alpha(colors.black, 0.06)}`,
-      bgcolor: colors.white,
+      px: 2,
+      py: 1.25,
+      borderBottom: isLast ? "none" : `1px solid ${alpha(colors.black, 0.06)}`,
+      bgcolor: isFound ? alpha(colors.green.main, 0.08) : "transparent",
     }}
   >
-    {targets.map((target, idx) => {
-      const isFound = foundSet.has(target.targetRfid.toUpperCase());
-      return (
-        <Box
-          key={`${target.targetRfid}-${idx}`}
-          sx={{
-            px: 2,
-            py: 1.25,
-            borderBottom:
-              idx < targets.length - 1 ? `1px solid ${alpha(colors.black, 0.06)}` : "none",
-            bgcolor: isFound ? alpha(colors.green.main, 0.08) : "transparent",
-          }}
-        >
-          <Typography variant="body2" fontWeight={600}>
-            {target.info?.name &&
-            target.info.name.toUpperCase() !== target.targetRfid
-              ? target.info.name
-              : target.info?.type
-                ? `${target.info.type}${target.info.model ? ` ${target.info.model}` : ""}`.trim()
-                : target.info?.serial &&
-                    target.info.serial !== "—" &&
-                    target.info.serial.toUpperCase() !== target.targetRfid
-                  ? target.info.serial
-                  : target.targetRfid}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            Serial:{" "}
-            {target.info?.serial &&
-            target.info.serial !== "—" &&
-            target.info.serial.toUpperCase() !== target.targetRfid
-              ? target.info.serial
-              : "—"}{" "}
-            · RFID: {target.targetRfid}
-          </Typography>
-        </Box>
-      );
-    })}
+    <Typography variant="body2" fontWeight={600}>
+      {target.info?.name && target.info.name.toUpperCase() !== target.targetRfid
+        ? target.info.name
+        : target.info?.type
+          ? `${target.info.type}${target.info.model ? ` ${target.info.model}` : ""}`.trim()
+          : target.info?.serial &&
+              target.info.serial !== "—" &&
+              target.info.serial.toUpperCase() !== target.targetRfid
+            ? target.info.serial
+            : target.targetRfid}
+    </Typography>
+    <Typography variant="caption" color="text.secondary">
+      Serial:{" "}
+      {target.info?.serial &&
+      target.info.serial !== "—" &&
+      target.info.serial.toUpperCase() !== target.targetRfid
+        ? target.info.serial
+        : "—"}{" "}
+      · RFID: {target.targetRfid}
+    </Typography>
   </Box>
-);
+));
+RfidTargetRow.displayName = "RfidTargetRow";
+
+const sameChunk = (a, b) => {
+  if (a.targets !== b.targets || a.start !== b.start || a.end !== b.end) {
+    return false;
+  }
+  if (a.foundSet === b.foundSet) return true;
+  for (let i = a.start; i < a.end; i++) {
+    const code = a.targets[i].targetRfid.toUpperCase();
+    if (a.foundSet.has(code) !== b.foundSet.has(code)) return false;
+  }
+  return true;
+};
+
+const RfidTargetChunk = memo(({ targets, start, end, foundSet }) => {
+  const rows = [];
+  for (let idx = start; idx < end; idx++) {
+    const target = targets[idx];
+    rows.push(
+      <RfidTargetRow
+        key={`${target.targetRfid}-${idx}`}
+        target={target}
+        isFound={foundSet.has(target.targetRfid.toUpperCase())}
+        isLast={idx === targets.length - 1}
+      />
+    );
+  }
+  return rows;
+}, sameChunk);
+RfidTargetChunk.displayName = "RfidTargetChunk";
+
+export const RfidTargetList = ({ targets, foundSet }) => {
+  const chunks = [];
+  for (let start = 0; start < targets.length; start += TARGET_CHUNK_SIZE) {
+    chunks.push(
+      <RfidTargetChunk
+        key={start}
+        targets={targets}
+        start={start}
+        end={Math.min(start + TARGET_CHUNK_SIZE, targets.length)}
+        foundSet={foundSet}
+      />
+    );
+  }
+  return (
+    <Box
+      sx={{
+        maxHeight: 280,
+        overflowY: "auto",
+        borderRadius: RFID_DIALOG_RADIUS.section,
+        border: `1px solid ${alpha(colors.black, 0.06)}`,
+        bgcolor: colors.white,
+      }}
+    >
+      {chunks}
+    </Box>
+  );
+};
+export const RFID_SCAN_PLACEHOLDER = "[ Sẵn sàng nhận tín hiệu ]";
 
 export const RfidScanZone = ({
-  scanPreview,
+  previewRef,
   onFocusScan,
   variant = "default",
 }) => {
@@ -236,6 +281,7 @@ export const RfidScanZone = ({
         Bóp cò máy quét và di chuyển xung quanh thiết bị
       </Typography>
       <Box
+        ref={previewRef}
         sx={{
           p: 1.25,
           borderRadius: RFID_DIALOG_RADIUS.input,
@@ -248,7 +294,7 @@ export const RfidScanZone = ({
           textOverflow: "ellipsis",
         }}
       >
-        {scanPreview || "[ Sẵn sàng nhận tín hiệu ]"}
+        {RFID_SCAN_PLACEHOLDER}
       </Box>
     </Box>
   );

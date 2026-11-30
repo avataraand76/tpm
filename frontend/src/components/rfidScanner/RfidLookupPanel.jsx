@@ -55,7 +55,10 @@ export const RfidLookupPanelBody = ({
       <Alert
         severity="error"
         onClose={() => setError(null)}
-        sx={{ borderRadius: RFID_DIALOG_RADIUS.alert, fontSize: fontSizes.body }}
+        sx={{
+          borderRadius: RFID_DIALOG_RADIUS.alert,
+          fontSize: fontSizes.body,
+        }}
       >
         {error}
       </Alert>

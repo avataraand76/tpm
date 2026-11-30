@@ -1,8 +1,5 @@
 import React from "react";
-import {
-  CircularProgress,
-  useResponsive,
-} from "../../ui";
+import { CircularProgress, useResponsive } from "../../ui";
 import {
   RfidPanelBody,
   RfidInfoAlert,

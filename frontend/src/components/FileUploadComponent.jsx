@@ -137,10 +137,7 @@ const FileUploadComponent = ({
 
   return (
     <>
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mt: 2, mb: 1 }}
-      >
+      <Paper variant="outlined" sx={{ p: 2, mt: 2, mb: 1 }}>
         <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
           File đính kèm
         </Typography>

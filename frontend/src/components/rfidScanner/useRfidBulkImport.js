@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { api } from "../../api/api";
 import { parseRfidCodeList, filterValidRfidCodes } from "./rfidCodeUtils";
+import { RFID_CODES_EVENT } from "../../rfidBridge";
 
 const createNotFoundMachinePlaceholder = (rfid) => ({
   uuid_machine: `NOT_FOUND_${rfid}`,
@@ -28,10 +29,34 @@ export function useRfidBulkImport({
   selectedMachineUuids,
   isInventoryMode = false,
   onComplete,
+  active = false,
 }) {
   const [rfidInput, setRfidInput] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const inputRef = useRef(null);
+  const scannedRef = useRef(false);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    const onCodes = (event) => {
+      event.preventDefault();
+      scannedRef.current = true;
+      setRfidInput((prev) =>
+        prev && !prev.endsWith("\n")
+          ? prev + "\n" + event.detail
+          : prev + event.detail
+      );
+    };
+    window.addEventListener(RFID_CODES_EVENT, onCodes);
+    return () => window.removeEventListener(RFID_CODES_EVENT, onCodes);
+  }, [active]);
+
+  useEffect(() => {
+    if (!scannedRef.current) return;
+    scannedRef.current = false;
+    const el = inputRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [rfidInput]);
 
   const reset = useCallback(() => {
     setRfidInput("");

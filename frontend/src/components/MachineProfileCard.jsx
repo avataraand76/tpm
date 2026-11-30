@@ -114,7 +114,12 @@ const InfoRow = ({ label, value }) => {
         {label}
       </TableCell>
       <TableCell
-        sx={{ fontSize: fontSizes.body, color: colors.grey[900], py: 0.6, px: 1.5 }}
+        sx={{
+          fontSize: fontSizes.body,
+          color: colors.grey[900],
+          py: 0.6,
+          px: 1.5,
+        }}
       >
         {value}
       </TableCell>
@@ -668,13 +673,14 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
 
   return (
     <Box
-      sx={{ bgcolor: colors.grey[50], borderRadius: `${radii.md}px`, p: { xs: 1.5, sm: 2 } }}
+      sx={{
+        bgcolor: colors.grey[50],
+        borderRadius: `${radii.md}px`,
+        p: { xs: 1.5, sm: 2 },
+      }}
     >
       {/* ── Section A: Lý lịch thiết bị ── */}
-      <Paper
-        elevation={0}
-        sx={{ ...preset.panel, mb: 2 }}
-      >
+      <Paper elevation={0} sx={{ ...preset.panel, mb: 2 }}>
         <Box
           sx={{
             background: `linear-gradient(90deg,${colors.brand.main},${colors.brand.alt})`,
@@ -817,7 +823,11 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
             <Typography
               variant="body2"
               fontWeight={700}
-              sx={{ mb: 0.75, fontSize: fontSizes.small, color: colors.grey[700] }}
+              sx={{
+                mb: 0.75,
+                fontSize: fontSizes.small,
+                color: colors.grey[700],
+              }}
             >
               a. Lịch xích sửa chữa
             </Typography>
@@ -848,7 +858,11 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                   >
                     Xem xét bảo dưỡng
                   </Typography>
-                  <Typography variant="body2" fontWeight={700} color={colors.brand.main}>
+                  <Typography
+                    variant="body2"
+                    fontWeight={700}
+                    color={colors.brand.main}
+                  >
                     3 tháng
                   </Typography>
                 </Paper>
@@ -869,7 +883,11 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                   >
                     Bảo trì định kỳ
                   </Typography>
-                  <Typography variant="body2" fontWeight={700} color={colors.brand.alt}>
+                  <Typography
+                    variant="body2"
+                    fontWeight={700}
+                    color={colors.brand.alt}
+                  >
                     5 năm
                   </Typography>
                 </Paper>
@@ -909,7 +927,11 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
             <Typography
               variant="body2"
               fontWeight={700}
-              sx={{ mb: 0.75, fontSize: fontSizes.small, color: colors.grey[700] }}
+              sx={{
+                mb: 0.75,
+                fontSize: fontSizes.small,
+                color: colors.grey[700],
+              }}
             >
               b. Nội dung xem xét bảo dưỡng
             </Typography>
@@ -926,7 +948,9 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                       sx={{
                         fontSize: 14,
                         mt: 0.25,
-                        color: item.is_check ? colors.green.main : colors.grey[400],
+                        color: item.is_check
+                          ? colors.green.main
+                          : colors.grey[400],
                         flexShrink: 0,
                       }}
                     />
@@ -934,7 +958,9 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                       variant="body2"
                       sx={{
                         fontSize: fontSizes.body,
-                        color: item.is_check ? colors.green.main : "text.primary",
+                        color: item.is_check
+                          ? colors.green.main
+                          : "text.primary",
                         textDecoration: item.is_check ? "line-through" : "none",
                       }}
                     >
@@ -957,10 +983,7 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
       </Paper>
 
       {/* ── Section B: Thông tin đơn vị quản lý thiết bị ── */}
-      <Paper
-        elevation={0}
-        sx={{ ...preset.panel, mb: 2 }}
-      >
+      <Paper elevation={0} sx={{ ...preset.panel, mb: 2 }}>
         <Box
           sx={{
             background: `linear-gradient(90deg,${muiColors.blueGrey[600]},${muiColors.blueGrey[400]})`,
@@ -1001,10 +1024,7 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
       </Paper>
 
       {/* ── Section C: Bảng tổng hợp lịch bảo dưỡng ── */}
-      <Paper
-        elevation={0}
-        sx={preset.panel}
-      >
+      <Paper elevation={0} sx={preset.panel}>
         <Box
           sx={{
             background: `linear-gradient(90deg,${colors.teal.main},${colors.teal.light})`,
@@ -1085,7 +1105,9 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                         key={row.uuid_maintenance_schedule_detail}
                         sx={{
                           bgcolor:
-                            idx % 2 === 0 ? colors.white : alpha(colors.black, 0.015),
+                            idx % 2 === 0
+                              ? colors.white
+                              : alpha(colors.black, 0.015),
                         }}
                       >
                         {isFirstInYear && (
@@ -1183,10 +1205,7 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
       </Paper>
 
       {/* ── Section D: Lịch sử sửa chữa máy móc thiết bị ── */}
-      <Paper
-        elevation={0}
-        sx={{ ...preset.panel, mt: 2 }}
-      >
+      <Paper elevation={0} sx={{ ...preset.panel, mt: 2 }}>
         <Box
           sx={{
             background: `linear-gradient(90deg,${colors.purple.deep},${colors.purple.magenta})`,
@@ -1250,7 +1269,10 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                   <TableRow
                     key={idx}
                     sx={{
-                      bgcolor: idx % 2 === 0 ? colors.white : alpha(colors.black, 0.015),
+                      bgcolor:
+                        idx % 2 === 0
+                          ? colors.white
+                          : alpha(colors.black, 0.015),
                     }}
                   >
                     <TableCell
@@ -1275,7 +1297,9 @@ const MachineProfileCard = ({ machine, onRegisterExport }) => {
                     >
                       {item.name}
                     </TableCell>
-                    <TableCell sx={{ px: 1.5, py: 0.75, fontSize: fontSizes.small }}>
+                    <TableCell
+                      sx={{ px: 1.5, py: 0.75, fontSize: fontSizes.small }}
+                    >
                       {item.note || "—"}
                     </TableCell>
                     <TableCell

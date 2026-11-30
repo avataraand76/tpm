@@ -22,7 +22,14 @@ import {
  * @param {string}  actionLabel chữ trên nút
  * @param {func}    onAction    hàm gọi khi bấm nút
  */
-const NavCard = ({ accent, icon, title, description, actionLabel, onAction }) => (
+const NavCard = ({
+  accent,
+  icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+}) => (
   <Card
     elevation={0}
     sx={{

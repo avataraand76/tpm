@@ -2,12 +2,7 @@
 
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import {
-  Box,
-  CircularProgress,
-  sx as preset,
-  Typography,
-} from "../ui";
+import { Box, CircularProgress, sx as preset, Typography } from "../ui";
 import { useAuth } from "../hooks/useAuth";
 
 const ProtectedRoute = ({ children }) => {

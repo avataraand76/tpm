@@ -1,4 +1,10 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  useMemo,
+} from "react";
 import {
   Alert,
   AlertTitle,
@@ -45,6 +51,7 @@ import {
 } from "../../ui";
 import { RFID_LOOKUP_LENGTH, filterValidRfidCodes } from "./rfidCodeUtils";
 import { api } from "../../api/api";
+import { RFID_CODES_EVENT } from "../../rfidBridge";
 import { buildRadarTargetFromMachine } from "./rfidMachineUtils";
 import {
   getRfidVariantStyle,
@@ -60,6 +67,7 @@ import {
   RfidProgressHeader,
   RfidTargetList,
   RfidScanZone,
+  RFID_SCAN_PLACEHOLDER,
   RfidPrimaryButton,
   RfidSecondaryButton,
 } from "./rfidUiPrimitives";
@@ -123,7 +131,7 @@ const RfidRadarPanel = ({
   const [targets, setTargets] = useState([]);
 
   // State xử lý quét
-  const [scanPreview, setScanPreview] = useState("");
+  const previewNodeRef = useRef(null);
   const previewTimerRef = useRef(null);
   const [foundTargets, setFoundTargets] = useState(new Set()); // Set các RFID đã tìm thấy
   const [currentFoundTarget, setCurrentFoundTarget] = useState(null); // Target vừa tìm thấy để hiển thị overlay
@@ -158,22 +166,35 @@ const RfidRadarPanel = ({
 
   // Refs
   const scanInputRef = useRef(null);
-  const setScanInput = useCallback((v) => {
-    const el = scanInputRef.current;
-    if (el && el.value !== v) el.value = v;
-    if (v === "") {
-      clearTimeout(previewTimerRef.current);
-      previewTimerRef.current = null;
-      setScanPreview("");
-      return;
-    }
-    if (!previewTimerRef.current) {
-      previewTimerRef.current = setTimeout(() => {
-        previewTimerRef.current = null;
-        setScanPreview((scanInputRef.current?.value || "").slice(-50));
-      }, 300);
-    }
+  const previewTextRef = useRef("");
+  const showPreview = useCallback(() => {
+    previewTimerRef.current = null;
+    const node = previewNodeRef.current;
+    if (node)
+      node.textContent = previewTextRef.current || RFID_SCAN_PLACEHOLDER;
   }, []);
+  const queuePreview = useCallback(
+    (text) => {
+      previewTextRef.current = text.slice(-50);
+      if (text === "") {
+        clearTimeout(previewTimerRef.current);
+        showPreview();
+        return;
+      }
+      if (!previewTimerRef.current) {
+        previewTimerRef.current = setTimeout(showPreview, 300);
+      }
+    },
+    [showPreview]
+  );
+  const setScanInput = useCallback(
+    (v) => {
+      const el = scanInputRef.current;
+      if (el && el.value !== v) el.value = v;
+      queuePreview(v);
+    },
+    [queuePreview]
+  );
   useEffect(() => () => clearTimeout(previewTimerRef.current), []);
   const newRfidInputRef = useRef(null);
   const audioRef = useRef(null);
@@ -553,24 +574,18 @@ const RfidRadarPanel = ({
   ]);
 
   // Hàm xử lý khi dữ liệu từ máy quét đổ vào
-  const handleStreamInput = (e) => {
-    const rawValue = e.target.value;
-    setScanInput(rawValue); // Cập nhật state để debug nếu cần
-
-    // Viết hoa một lần cho cả vòng lặp.
-    const upperValue = rawValue.toUpperCase();
-
-    // Gom tất cả các targets khớp trong đợt dữ liệu này để cập nhật state một lần
-    const newlyMatched = [];
+  const targetIndex = useMemo(() => {
+    const byCode = new Map();
+    const partial = [];
     targets.forEach((target) => {
-      const targetRfid = target.targetRfid.toUpperCase();
-      const isAlreadyFound = foundTargets.has(targetRfid);
-
-      if (!isAlreadyFound && upperValue.includes(targetRfid)) {
-        newlyMatched.push(target);
-      }
+      const code = target.targetRfid.toUpperCase();
+      if (!byCode.has(code)) byCode.set(code, target);
+      if (code.length !== RFID_LOOKUP_LENGTH) partial.push([code, target]);
     });
+    return { byCode, partial, entries: [...byCode] };
+  }, [targets]);
 
+  const applyMatches = (newlyMatched) => {
     if (newlyMatched.length > 0) {
       playSound();
 
@@ -605,6 +620,7 @@ const RfidRadarPanel = ({
         // Chế độ kiểm kê thông thường: hiện dialog chọn vị trí cho máy đầu tiên
         setPendingFoundTarget(newlyMatched[0]);
         setSelectedLocationUuid("");
+        openLocationDialogRef.current = true;
         setOpenLocationDialog(true);
       } else {
         // Chế độ thông thường: hiện overlay toàn màn hình
@@ -616,12 +632,63 @@ const RfidRadarPanel = ({
         setCurrentFoundTarget(newlyMatched[newlyMatched.length - 1]);
       }
     }
+  };
 
-    // Tùy chọn: Giới hạn độ dài bộ nhớ đệm.
+  const handleStreamInput = (e) => {
+    const rawValue = e.target.value;
+    setScanInput(rawValue);
+
+    const upperValue = rawValue.toUpperCase();
+    const newlyMatched = [];
+    targetIndex.entries.forEach(([code, target]) => {
+      if (!foundTargets.has(code) && upperValue.includes(code)) {
+        newlyMatched.push(target);
+      }
+    });
+    applyMatches(newlyMatched);
+
     if (rawValue.length > 5000) {
-      setScanInput(rawValue.slice(-1000)); // Chỉ giữ lại 1000 ký tự cuối
+      setScanInput(rawValue.slice(-1000));
     }
   };
+
+  const codesHandlerRef = useRef(null);
+  codesHandlerRef.current = (data) => {
+    if (
+      step !== 2 ||
+      openLocationDialogRef.current ||
+      openReplaceDialogRef.current
+    ) {
+      return false;
+    }
+    const newlyMatched = [];
+    const taken = new Set();
+    const take = (code, target) => {
+      if (foundTargets.has(code) || taken.has(code)) return;
+      taken.add(code);
+      newlyMatched.push(target);
+    };
+    data.split("\n").forEach((line) => {
+      const scanned = line.trim().toUpperCase();
+      if (!scanned) return;
+      const exact = targetIndex.byCode.get(scanned);
+      if (exact) take(scanned, exact);
+      targetIndex.partial.forEach(([code, target]) => {
+        if (scanned.includes(code)) take(code, target);
+      });
+    });
+    queuePreview(previewTextRef.current + data);
+    applyMatches(newlyMatched);
+    return true;
+  };
+
+  useEffect(() => {
+    const onCodes = (event) => {
+      if (codesHandlerRef.current?.(event.detail)) event.preventDefault();
+    };
+    window.addEventListener(RFID_CODES_EVENT, onCodes);
+    return () => window.removeEventListener(RFID_CODES_EVENT, onCodes);
+  }, []);
 
   // Xử lý khi user xác nhận chọn vị trí trong dialog
   const handleConfirmLocation = async () => {
@@ -812,7 +879,11 @@ const RfidRadarPanel = ({
           <Stack
             alignItems="center"
             spacing={2}
-            sx={{ animation: "pulse 0.5s infinite", cursor: "pointer" }}
+            sx={{
+              animation: "pulse 0.5s steps(3) infinite",
+              willChange: "transform, opacity",
+              cursor: "pointer",
+            }}
           >
             <CheckCircle sx={{ fontSize: 180, color: colors.white }} />
             <Typography
@@ -1445,7 +1516,7 @@ const RfidRadarPanel = ({
             />
             <RfidScanZone
               variant={uiVariant}
-              scanPreview={scanPreview}
+              previewRef={previewNodeRef}
               onFocusScan={() => scanInputRef.current?.focus()}
             />
           </Box>
@@ -1474,6 +1545,17 @@ const RfidRadarPanel = ({
                     background: getRfidVariantStyle(uiVariant).primaryButton,
                     boxShadow: shadow(6, 24, shadowRgb.black, 0.2),
                     "&:not(:disabled)": {
+                      boxShadow: "0 6px 24px rgba(46,125,50,0.45)",
+                    },
+                    "&:not(:disabled)::after": {
+                      content: '""',
+                      position: "absolute",
+                      inset: 0,
+                      borderRadius: "50%",
+                      boxShadow:
+                        "0 6px 32px rgba(46,125,50,0.75), 0 0 0 8px rgba(76,175,80,0.15)",
+                      opacity: 0,
+                      pointerEvents: "none",
                       animation: "fabPulse 2s ease-in-out infinite",
                     },
                   }}
@@ -1657,9 +1739,9 @@ const RfidRadarPanel = ({
           100% { transform: scale(0.95); opacity: 0.9; }
         }
         @keyframes fabPulse {
-          0% { box-shadow: 0 6px 24px rgba(46,125,50,0.45); }
-          50% { box-shadow: 0 6px 32px rgba(46,125,50,0.75), 0 0 0 8px rgba(76,175,80,0.15); }
-          100% { box-shadow: 0 6px 24px rgba(46,125,50,0.45); }
+          0% { opacity: 0; }
+          50% { opacity: 1; }
+          100% { opacity: 0; }
         }
       `}</style>
 
