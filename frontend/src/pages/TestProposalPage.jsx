@@ -681,6 +681,9 @@ const TestProposalPage = () => {
   const [dialogMode, setDialogMode] = useState("create"); // create, view
   const [dialogType, setDialogType] = useState("import"); // import, export, internal
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [vehicleEditing, setVehicleEditing] = useState(false);
+  const [vehicleSaving, setVehicleSaving] = useState(false);
+  const [vehicleOriginal, setVehicleOriginal] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [filesToUpload, setFilesToUpload] = useState([]);
   const [confirmingExportGate, setConfirmingExportGate] = useState(false);
@@ -964,6 +967,12 @@ const TestProposalPage = () => {
       setDepartmentLoading(false);
     }
   }, [showNotification]);
+
+  // Reset trạng thái sửa số xe khi đổi phiếu
+  useEffect(() => {
+    setVehicleEditing(false);
+    setVehicleSaving(false);
+  }, [selectedTicket]);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -1658,6 +1667,52 @@ const TestProposalPage = () => {
     }
   };
 
+  // --- Sửa số xe cho phiếu xuất đã tạo ---
+  const canEditVehicleNumber =
+    dialogMode === "view" &&
+    dialogType === "export" &&
+    !!selectedTicket?.uuid_machine_export &&
+    selectedTicket?.status !== "cancelled" &&
+    (isAdmin || isPhongCoDien || selectedTicket?.created_by === user?.id);
+
+  const handleStartVehicleEdit = () => {
+    setVehicleOriginal(formData.vehicle_number || "");
+    setVehicleEditing(true);
+  };
+
+  const handleCancelVehicleEdit = () => {
+    setFormData((prev) => ({ ...prev, vehicle_number: vehicleOriginal }));
+    setVehicleEditing(false);
+  };
+
+  const handleSaveVehicleNumber = async () => {
+    if (!selectedTicket?.uuid_machine_export || vehicleSaving) return;
+    const value = (formData.vehicle_number || "").trim();
+    if (value === (vehicleOriginal || "").trim()) {
+      setVehicleEditing(false);
+      return;
+    }
+    setVehicleSaving(true);
+    try {
+      await api.exports.updateVehicleNumber(
+        selectedTicket.uuid_machine_export,
+        value
+      );
+      setFormData((prev) => ({ ...prev, vehicle_number: value }));
+      setVehicleEditing(false);
+      showNotification("success", "Thành công", "Đã cập nhật số xe.");
+      fetchData();
+    } catch (error) {
+      showNotification(
+        "error",
+        "Cập nhật thất bại",
+        error.response?.data?.message || "Lỗi khi cập nhật số xe."
+      );
+    } finally {
+      setVehicleSaving(false);
+    }
+  };
+
   const handleCloseDialog = () => {
     setOpenDialog(false);
     setSelectedTicket(null);
@@ -2251,11 +2306,6 @@ const TestProposalPage = () => {
             "Lỗi nhập liệu",
             "Vui lòng nhập Họ tên người nhận."
           );
-          setLoading(false);
-          return;
-        }
-        if (!formData.vehicle_number?.trim()) {
-          showNotification("error", "Lỗi nhập liệu", "Vui lòng nhập Số xe.");
           setLoading(false);
           return;
         }
@@ -7770,7 +7820,6 @@ const TestProposalPage = () => {
                                 <TextField
                                   fullWidth
                                   label="Số xe"
-                                  required
                                   value={formData.vehicle_number}
                                   onChange={(e) =>
                                     handleFormChange(
@@ -7778,8 +7827,72 @@ const TestProposalPage = () => {
                                       e.target.value
                                     )
                                   }
-                                  disabled={dialogMode === "view"}
+                                  disabled={
+                                    dialogMode === "view" && !vehicleEditing
+                                  }
                                   sx={DISABLED_VIEW_SX}
+                                  onKeyDown={(e) => {
+                                    if (!vehicleEditing) return;
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      handleSaveVehicleNumber();
+                                    } else if (e.key === "Escape") {
+                                      e.stopPropagation();
+                                      handleCancelVehicleEdit();
+                                    }
+                                  }}
+                                  InputProps={
+                                    canEditVehicleNumber
+                                      ? {
+                                          endAdornment: (
+                                            <InputAdornment position="end">
+                                              {vehicleEditing ? (
+                                                <>
+                                                  <IconButton
+                                                    size="small"
+                                                    color="primary"
+                                                    title="Lưu số xe"
+                                                    onClick={
+                                                      handleSaveVehicleNumber
+                                                    }
+                                                    disabled={vehicleSaving}
+                                                  >
+                                                    {vehicleSaving ? (
+                                                      <CircularProgress
+                                                        size={18}
+                                                      />
+                                                    ) : (
+                                                      <Save fontSize="small" />
+                                                    )}
+                                                  </IconButton>
+                                                  <IconButton
+                                                    size="small"
+                                                    title="Hủy"
+                                                    onClick={
+                                                      handleCancelVehicleEdit
+                                                    }
+                                                    disabled={vehicleSaving}
+                                                  >
+                                                    <Close fontSize="small" />
+                                                  </IconButton>
+                                                </>
+                                              ) : (
+                                                <IconButton
+                                                  size="small"
+                                                  color="primary"
+                                                  title="Sửa số xe"
+                                                  onClick={
+                                                    handleStartVehicleEdit
+                                                  }
+                                                >
+                                                  <EditNote fontSize="small" />
+                                                </IconButton>
+                                              )}
+                                            </InputAdornment>
+                                          ),
+                                        }
+                                      : undefined
+                                  }
                                 />
                                 <TextField
                                   fullWidth

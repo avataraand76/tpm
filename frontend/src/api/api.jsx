@@ -321,6 +321,13 @@ export const api = {
       });
       return response.data;
     },
+    updateVehicleNumber: async (uuid, vehicle_number) => {
+      const response = await httpConnect.put(
+        `/api/exports/${uuid}/vehicle-number`,
+        { vehicle_number }
+      );
+      return response.data;
+    },
     confirm: async (uuid) => {
       const response = await httpConnect.put(`/api/exports/${uuid}/confirm`);
       return response.data;

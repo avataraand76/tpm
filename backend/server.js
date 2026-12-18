@@ -6279,6 +6279,101 @@ app.put("/api/exports/:uuid/status", authenticateToken, async (req, res) => {
 });
 
 // PUT /api/exports/:uuid/confirm - (BAO VE) Confirm export slip to gate
+// Cập nhật Số xe cho phiếu xuất (có thể bổ sung sau khi đã tạo phiếu)
+app.put(
+  "/api/exports/:uuid/vehicle-number",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { uuid } = req.params;
+      const vehicleNumber = String(req.body?.vehicle_number ?? "").trim();
+      const userId = req.user.id;
+
+      if (vehicleNumber.length > 50) {
+        return res.status(400).json({
+          success: false,
+          message: "Số xe tối đa 50 ký tự",
+        });
+      }
+
+      const [existing] = await tpmConnection.query(
+        "SELECT id_machine_export, status, created_by, expansion_field FROM tb_machine_export WHERE uuid_machine_export = ?",
+        [uuid]
+      );
+      if (existing.length === 0) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Không tìm thấy phiếu xuất" });
+      }
+      const ticket = existing[0];
+
+      // Quyền: Admin, Phòng Cơ điện, hoặc người tạo phiếu
+      const [perms] = await tpmConnection.query(
+        "SELECT p.name_permission FROM tb_user_permission up JOIN tb_permission p ON up.id_permission = p.id_permission WHERE up.id_nhan_vien = ?",
+        [userId]
+      );
+      const isAdmin = perms.map((p) => p.name_permission).includes("admin");
+      const isPhongCoDien = Number(req.user.phongban_id) === 14;
+      if (!isAdmin && !isPhongCoDien && ticket.created_by !== userId) {
+        return res.status(403).json({
+          success: false,
+          message: "Bạn không có quyền sửa số xe của phiếu này",
+        });
+      }
+
+      if (ticket.status === "cancelled") {
+        return res.status(400).json({
+          success: false,
+          message: "Không thể sửa số xe của phiếu đã hủy",
+        });
+      }
+
+      let expansion = [];
+      if (typeof ticket.expansion_field === "string") {
+        try {
+          expansion = JSON.parse(ticket.expansion_field) || [];
+        } catch (e) {
+          expansion = [];
+        }
+      } else if (Array.isArray(ticket.expansion_field)) {
+        expansion = ticket.expansion_field;
+      }
+      if (!Array.isArray(expansion)) expansion = [];
+
+      const idx = expansion.findIndex(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          Object.keys(item)[0]?.toLowerCase().includes("số xe")
+      );
+      if (idx >= 0) {
+        const key = Object.keys(expansion[idx])[0];
+        expansion[idx] = { [key]: vehicleNumber };
+      } else {
+        expansion.push({ "Số xe": vehicleNumber });
+      }
+
+      await tpmConnection.query(
+        "UPDATE tb_machine_export SET expansion_field = ?, updated_by = ?, updated_at = NOW() WHERE id_machine_export = ?",
+        [JSON.stringify(expansion), userId, ticket.id_machine_export]
+      );
+
+      res.json({
+        success: true,
+        message: "Đã cập nhật số xe",
+        data: { vehicle_number: vehicleNumber },
+      });
+    } catch (error) {
+      console.error("Error updating vehicle number:", error);
+      res.status(500).json({
+        success: false,
+        message: "Lỗi khi cập nhật số xe",
+        error: error.message,
+      });
+    }
+  }
+);
+
 app.put("/api/exports/:uuid/confirm", authenticateToken, async (req, res) => {
   const connection = await tpmConnection.getConnection();
   try {
